@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Video Finder</title>
+<style>
+  :root {
+    --bg: #f6f5f2; --panel: #ffffff; --text: #1d1d1b; --muted: #77746d; --line: #e3e0d9;
+    --accent: #2f6fed; --chip: #e9effd; --shadow: 0 1px 2px rgba(0,0,0,.06), 0 4px 16px rgba(0,0,0,.05);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #141413; --panel: #1f1f1d; --text: #ecebe7; --muted: #9a978f; --line: #302f2c;
+      --accent: #7aa2ff; --chip: #1f2a44; --shadow: none; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+    font: 15px/1.4 -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif; }
+  header { position: sticky; top: 0; z-index: 2; background: var(--bg); padding: 18px 24px 12px;
+    border-bottom: 1px solid var(--line); }
+  .bar { display: flex; gap: 12px; align-items: center; max-width: 1400px; margin: 0 auto; }
+  h1 { font-size: 17px; margin: 0; font-weight: 650; white-space: nowrap; }
+  #q { flex: 1; font: inherit; font-size: 17px; padding: 11px 14px; border-radius: 10px;
+    border: 1px solid var(--line); background: var(--panel); color: var(--text); outline: none; }
+  #q:focus { border-color: var(--accent); }
+  .status { max-width: 1400px; margin: 8px auto 0; color: var(--muted); font-size: 13px; min-height: 18px;
+    display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .chip { background: var(--chip); color: var(--accent); padding: 2px 9px; border-radius: 999px; font-weight: 550; }
+  .examples button { font: inherit; font-size: 13px; background: none; border: 1px solid var(--line);
+    color: var(--muted); border-radius: 999px; padding: 2px 10px; cursor: pointer; }
+  .examples button:hover { color: var(--text); border-color: var(--muted); }
+  main { max-width: 1400px; margin: 0 auto; padding: 20px 24px 60px;
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 18px; }
+  .card { background: var(--panel); border-radius: 12px; overflow: hidden; box-shadow: var(--shadow);
+    border: 1px solid var(--line); cursor: pointer; }
+  .hero { position: relative; aspect-ratio: 16/9; background: #000; }
+  .hero img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .tc { position: absolute; left: 8px; bottom: 8px; background: rgba(0,0,0,.65); color: #fff;
+    font-size: 12px; padding: 2px 7px; border-radius: 6px; font-variant-numeric: tabular-nums; }
+  .why { position: absolute; right: 8px; bottom: 8px; background: rgba(0,0,0,.65); color: #fff;
+    font-size: 12px; padding: 2px 7px; border-radius: 6px; }
+  .strip { display: flex; gap: 3px; padding: 3px; }
+  .strip img { flex: 1; min-width: 0; aspect-ratio: 16/9; object-fit: cover; border-radius: 3px; opacity: .9; }
+  .strip img:hover { opacity: 1; outline: 2px solid var(--accent); }
+  .meta { padding: 9px 12px 11px; display: flex; justify-content: space-between; gap: 8px; font-size: 13px; }
+  .meta b { font-weight: 600; }
+  .meta span { color: var(--muted); }
+  .empty { grid-column: 1/-1; text-align: center; color: var(--muted); padding: 40px 0 10px; }
+  .card.weak { opacity: .55; }
+  .card.weak:hover { opacity: 1; }
+  dialog { border: none; border-radius: 14px; padding: 0; width: min(1100px, 94vw); max-height: 90vh;
+    background: var(--panel); color: var(--text); }
+  dialog::backdrop { background: rgba(0,0,0,.55); }
+  .dhead { display: flex; justify-content: space-between; align-items: center; padding: 14px 18px;
+    border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--panel); }
+  .dhead button { font: inherit; padding: 6px 12px; border-radius: 8px; border: 1px solid var(--line);
+    background: var(--bg); color: var(--text); cursor: pointer; margin-left: 6px; }
+  .big { aspect-ratio: 16/9; background: #000; }
+  .big img { width: 100%; height: 100%; object-fit: contain; display: block; }
+  .info { padding: 8px 18px; color: var(--muted); font-size: 13px; }
+  .all { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 4px; padding: 0 18px 18px; }
+  .all figure { margin: 0; position: relative; cursor: pointer; }
+  .all img { width: 100%; aspect-ratio: 16/9; object-fit: cover; border-radius: 4px; display: block; }
+  .all figure.on img { outline: 3px solid var(--accent); }
+  .all figcaption { position: absolute; left: 3px; bottom: 3px; font-size: 10px; background: rgba(0,0,0,.6);
+    color: #fff; padding: 0 4px; border-radius: 3px; }
+  @media (max-width: 600px) {
+    header { padding: 12px 16px 10px; } main { padding: 16px; grid-template-columns: 1fr; }
+    h1 { display: none; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="bar">
+    <h1>Video Finder</h1>
+    <input id="q" type="search" placeholder="Describe a shot… e.g. typing on the laptop summer 2025" autofocus autocomplete="off">
+  </div>
+  <div class="status" id="status"></div>
+</header>
+<main id="grid"></main>
+
+<dialog id="dlg">
+  <div class="dhead">
+    <div><b id="dname"></b> <span id="ddate" style="color:var(--muted)"></span></div>
+    <div><button id="reveal">Show in Finder</button><button id="close">Close</button></div>
+  </div>
+  <div class="big"><img id="dbig" alt=""></div>
+  <div class="info" id="dinfo"></div>
+  <div class="all" id="dall"></div>
+</dialog>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const EXAMPLES = ["typing on the laptop", "walking in the park", "looking by the window", "cat painting",
+  "city skyline across the water", "sunglasses selfie", "beanie", "sound of typing on a keyboard", "birds chirping", "summer 2025", "last winter"];
+const tc = (t) => { t = Math.floor(t); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}`; };
+const fmtDate = (d) => d ? new Date(d).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" }) : "no date";
+const nice = (k) => k.replaceAll("_", " ");
+const WHY = { picture: "👁 picture", sound: "🔊 sound" };
+const img = (clip, f) => f.thumb;
+
+let seq = 0, timer;
+async function search(q) {
+  const my = ++seq;
+  $("status").textContent = "Searching…";
+  const t0 = performance.now();
+  const r = await fetch("/api/search?q=" + encodeURIComponent(q)).then((r) => r.json());
+  if (my !== seq) return;
+  const ms = Math.round(performance.now() - t0);
+  const s = $("status");
+  s.innerHTML = "";
+  if (r.dateLabel) s.insertAdjacentHTML("beforeend", `<span class="chip">📅 ${r.dateLabel}</span>`);
+  if (r.visual) s.insertAdjacentHTML("beforeend", `<span>Looking for “${r.visual}”</span>`);
+  if (r.sounds?.length) s.insertAdjacentHTML("beforeend", `<span class="chip">🔊 ${r.sounds.map(nice).join(", ")}</span>`);
+  s.insertAdjacentHTML("beforeend", `<span>${r.results.length} clip${r.results.length === 1 ? "" : "s"} · ${ms} ms</span>`);
+  if (!q) {
+    const ex = document.createElement("span");
+    ex.className = "examples";
+    ex.innerHTML = "Try: " + EXAMPLES.map((e) => `<button>${e}</button>`).join(" ");
+    ex.onclick = (e) => { if (e.target.tagName === "BUTTON") { $("q").value = e.target.textContent; search(e.target.textContent); } };
+    s.appendChild(ex);
+  }
+  render(r.results, r.maybe);
+}
+
+function render(results, maybe = []) {
+  const g = $("grid");
+  g.innerHTML = (results.length ? cards(results) : `<div class="empty">No confident match.</div>`) +
+    (maybe.length ? `<div class="empty">Maybe</div>` + cards(maybe).replaceAll('class="card"', 'class="card weak"') : "");
+}
+
+function cards(results) {
+  return results.map((c) => {
+    const [hero, ...rest] = c.frames;
+    return `<div class="card" data-id="${c.id}" data-t="${hero.t}">
+      <div class="hero"><img loading="lazy" src="${img(c.id, hero)}" alt=""><span class="tc">${tc(hero.t)}</span>${hero.why ? `<span class="why">${hero.why.map((w) => WHY[w]).join(" + ")}</span>` : ""}</div>
+      ${rest.length ? `<div class="strip">${rest.slice(0, 5).map((f) => `<img loading="lazy" data-t="${f.t}" title="${tc(f.t)}" src="${img(c.id, f)}">`).join("")}</div>` : ""}
+      <div class="meta"><b>${c.name}</b><span>${fmtDate(c.date)} · ${tc(c.duration || 0)}</span></div>
+    </div>`;
+  }).join("");
+}
+
+$("grid").onclick = (e) => {
+  const card = e.target.closest(".card");
+  if (card) openClip(card.dataset.id, parseFloat(e.target.dataset.t ?? card.dataset.t));
+};
+
+let current;
+async function openClip(id, t) {
+  current = await fetch("/api/clip?id=" + encodeURIComponent(id)).then((r) => r.json());
+  $("dname").textContent = current.name;
+  $("ddate").textContent = `${fmtDate(current.date)} · ${current.camera || ""}`;
+  $("dall").innerHTML = current.frames.map((f, i) =>
+    `<figure data-i="${i}"><img loading="lazy" src="${img(id, f)}"><figcaption>${tc(f.t)}</figcaption></figure>`).join("");
+  const i = current.frames.findIndex((f) => Math.abs(f.t - t) < 0.01);
+  show(i < 0 ? 0 : i);
+  $("dlg").showModal();
+}
+function show(i) {
+  const f = current.frames[i];
+  $("dbig").src = img(current.id, f);
+  const snd = Object.keys(f.sounds || {}).filter((k) => k !== "speech").map(nice);
+  $("dinfo").textContent = `${tc(f.t)}${f.labels?.length ? "  ·  👁 " + f.labels.map(nice).join(", ") : ""}${snd.length ? "  ·  🔊 " + snd.join(", ") : ""}`;
+  document.querySelectorAll(".all figure").forEach((el) => el.classList.toggle("on", +el.dataset.i === i));
+  document.querySelector(`.all figure[data-i="${i}"]`)?.scrollIntoView({ block: "nearest" });
+}
+$("dall").onclick = (e) => { const fig = e.target.closest("figure"); if (fig) show(+fig.dataset.i); };
+$("close").onclick = () => $("dlg").close();
+$("reveal").onclick = () => fetch("/api/reveal?id=" + encodeURIComponent(current.id));
+$("q").oninput = (e) => { clearTimeout(timer); timer = setTimeout(() => search(e.target.value.trim()), 250); };
+search("");
+</script>
+</body>
+</html>

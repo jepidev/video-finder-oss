@@ -1,0 +1,12 @@
+.DS_Store
+.venv/
+__pycache__/
+bin/
+dist/
+index/
+mac/.build/
+mac/build/
+models/
+scratch/
+tools/parakeet/.build/
+

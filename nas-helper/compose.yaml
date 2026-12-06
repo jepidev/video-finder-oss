@@ -1,0 +1,14 @@
+services:
+  vf-helper:
+    build: .
+    image: vf-helper
+    container_name: vf-helper
+    restart: unless-stopped
+    ports:
+      - "8790:8790"
+    environment:
+      ROOT: /photos
+      TOKEN: ""                  # optional; the Mac sends it from nas.json
+    volumes:
+      - /path/to/Photos:/photos:ro   # read-only
+      - ./helper.py:/app/helper.py:ro                # code changes only need a restart
