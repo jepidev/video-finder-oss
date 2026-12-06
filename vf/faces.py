@@ -203,8 +203,7 @@ def pass1_folder(folder: Path, log=print):
             for n, (cid, file, camera, gamma) in enumerate(todo):
                 run.check()
                 run.progress(running=True, phase="faces", folder=str(folder), done=n, total=len(todo), clip=file)
-                lut = luts.for_clip(camera, gamma)
-                lut = lut if lut and lut != luts.SONY else None  # Sony's is baked into the thumbnails
+                lut = luts.thumb_lut(camera, gamma)  # none when Sony's is baked into the thumbnails
                 faces, frames = [], []
                 for idx, t, thumb, labels in db.execute(
                         "SELECT idx, t, thumb, labels FROM frames WHERE clip_id=? ORDER BY idx", (cid,)).fetchall():

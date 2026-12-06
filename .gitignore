@@ -10,3 +10,6 @@ models/
 scratch/
 tools/parakeet/.build/
 
+
+# Your own LUTs and LUT rules (Settings → LUTs)
+luts/custom/

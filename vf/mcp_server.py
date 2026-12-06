@@ -539,6 +539,52 @@ def refine_keywords(clip_id: str, add: list[str] | None = None, remove: list[str
             + f". Actions shown: {', '.join(out.get('actions', [])[:8]) or 'none'}.")
 
 
+def _lut_text(d: dict) -> str:
+    lines = ["Cameras and log profiles in the library, and the LUT each gets now:"]
+    for c in d.get("cameras", []):
+        mine = next((r for r in d.get("rules", []) if (not r["camera"] or r["camera"].lower() == c["camera"].lower())
+                     and (not r["gamma"] or r["gamma"].lower() in c["gamma"].lower())), None)
+        how = "your rule" if mine else "built in"
+        lines.append(f"- {c['camera'] or '(no camera)'} · {c['gamma'] or 'no log profile'} · {c['clips']} clips: "
+                     f"{c['lut'] or 'no LUT'} ({how}" + (f"; built in would be {c['builtin'] or 'none'}" if mine else "")
+                     + (", thumbnails have Sony's LUT baked in" if c.get("baked") else "") + ")")
+    lines.append("Your rules (first match wins): " + ("; ".join(
+        f"{r['camera'] or 'any camera'} + {r['gamma'] or 'any profile'} -> {r['lut'] or 'no LUT'}"
+        for r in d.get("rules", [])) or "none"))
+    lines.append("LUT files: " + (", ".join(d.get("files", [])) or "none") + f" (in {d.get('dir')})")
+    return "\n".join(lines)
+
+
+@server.tool()
+def lut_settings() -> str:
+    """Which LUT (log -> normal colour) each camera and log profile in the library gets, the user's own
+    rules (Settings → LUTs in the app) and the LUT files available. Read-only."""
+    return _lut_text(_json("/api/luts"))
+
+
+@server.tool()
+def set_lut(camera: str, gamma: str = "", lut: str | None = None, file: str | None = None,
+            built_in: bool = False) -> str:
+    """Choose the LUT for a camera (and optionally one log profile), like Settings → LUTs in the app.
+    ONLY after the user approved this exact change. Names as lut_settings shows them.
+
+    camera: the camera as listed ("" = any camera, then gamma is required). gamma: a log profile
+    ("D-Log M", "s-log3"…; "" = all of that camera's clips). Then exactly one of:
+    lut: a LUT file already available (as listed, e.g. "custom/Mini4Pro.cube"), or "" for no LUT;
+    file: an absolute path to a .cube on this Mac (with another Mac's library: a path on that Mac),
+    copied into luts/custom/ and used; built_in=True: remove the user's rule (back to the default).
+    Takes effect at once in the app, the iPhone, exports and clip_frames."""
+    if sum([lut is not None, file is not None, built_in]) != 1:
+        return "Give exactly one of lut, file or built_in=True."
+    try:
+        if file is not None:
+            lut = _post("/api/luts/import", {"path": file})["name"]
+        d = _post("/api/luts", {"camera": camera, "gamma": gamma, "lut": None if built_in else lut})
+    except urllib.error.HTTPError as e:
+        return f"Not changed: {json.loads(e.read() or b'{}').get('error', e)}"
+    return "Saved.\n" + _lut_text(d)
+
+
 @server.tool()
 def sync_clips(clip_a: str, time_a: float, clip_b: str, time_b: float) -> str:
     """Put a camera on the shoot's timeline from one pair. ONLY after the user approved it. clip_a/time_a

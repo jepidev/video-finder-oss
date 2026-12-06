@@ -447,6 +447,32 @@ class Library:
         self.transcripts = {c["id"]: saved[k] for c in self.clips
                             if (k := (c["id"].rsplit(":", 1)[0], c["name"])) in saved}
         self._spoken = {}  # clip id -> (transcript, its folded words, its topic words)
+        self.apply_luts()
+
+    def apply_luts(self):
+        """Each clip's LUT from the current rules (luts/custom/luts.json): saved parts keep the
+        choice made when they were built, and a rule can change since."""
+        for c in self.clips:
+            if "gamma" not in c:  # a part from before clips kept their gamma: keep what it says
+                continue
+            cam, g = c.get("camera"), c.get("gamma")
+            c["lut"], c["frameLut"] = luts.for_clip(cam, g), luts.for_frames(cam, g)
+            c["log"] = c["lut"] == luts.SONY
+            if tl := luts.thumb_lut(cam, g):
+                self.thumb_luts[c["id"]] = tl
+            else:
+                self.thumb_luts.pop(c["id"], None)
+
+    def lut_cameras(self):
+        """Each camera and log profile in the library: how many clips, and the LUT they get."""
+        seen = {}
+        for c in self.clips:
+            k = (c.get("camera") or "", c.get("gamma") or "")
+            if k not in seen:
+                seen[k] = {"camera": k[0], "gamma": k[1], "clips": 0, "lut": c.get("lut"),
+                           "builtin": luts.builtin(*k), "baked": luts.baked(*k)}
+            seen[k]["clips"] += 1
+        return sorted(seen.values(), key=lambda x: (x["camera"].lower(), x["gamma"].lower()))
 
     def set_transcript(self, cid, t):
         """A transcript saved, corrected or summarized: search uses it at once, no reload."""
@@ -1146,6 +1172,13 @@ PHOTOS = None  # photolib.Photos: every indexed photo, for the Photos timeline
 # What the engine is doing while it starts (GET /api/status), for the apps' loading line.
 STATUS = {"ready": False, "model": False, "syncing": False, "stage": "Starting", "clips": 0, "folders": 0,
           "started": time.time(), "version": 0}  # version: +1 each time the videos or photos are swapped
+
+
+def lut_settings() -> dict:
+    """Settings → LUTs: your rules, the LUT files there are, and each camera / log profile in the
+    library with the LUT it gets now and the one it would get without your rules."""
+    return {"rules": luts.rules(), "files": luts.files(), "dir": str(luts.DIR),
+            "cameras": LIB.lut_cameras() if LIB is not None else []}
 
 
 def library_changed():
@@ -2076,12 +2109,35 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(503, json.dumps({"error": str(e)}).encode())
             return self.send(200, json.dumps({"rules": rules}).encode())
         if path not in ("/api/clip/user", "/api/photo/user", "/api/clip/reject", "/api/sync", "/api/ask", "/api/export",
-                        "/api/pets/not", "/api/places/no", "/api/places/set", "/api/resolve/add") \
+                        "/api/pets/not", "/api/places/no", "/api/places/set", "/api/resolve/add",
+                        "/api/luts", "/api/luts/import") \
                 and not path.startswith("/api/people/") and not path.startswith("/api/transcript/") \
                 and not path.startswith("/api/dupes/") and not path.startswith("/api/bin/") \
                 and not path.startswith("/api/hidden/"):
             return self.send(404, b"{}")
         body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
+        if path == "/api/luts":
+            # {"rules": [...]}: replace them all, or {"camera", "gamma"?, "lut"?: name | "" | null}:
+            # set one (null = back to the built-in choice). Clips get the new LUT at once.
+            try:
+                if "rules" in body:
+                    luts.save_rules(list(body["rules"]))
+                else:
+                    luts.set_rule(str(body.get("camera") or ""), str(body.get("gamma") or ""), body.get("lut"))
+            except (ValueError, TypeError) as e:
+                return self.send(400, json.dumps({"error": str(e)}).encode())
+            except OSError as e:
+                return self.send(503, json.dumps({"error": str(e)}).encode())
+            LIB.apply_luts()
+            library_changed()
+            return self.send(200, json.dumps(lut_settings()).encode())
+        if path == "/api/luts/import":
+            # {"path": "/…/file.cube"}: copied into luts/custom/; {"name"} is what rules use.
+            try:
+                name = luts.import_file(str(body.get("path") or ""))
+            except (ValueError, OSError) as e:
+                return self.send(400, json.dumps({"error": str(e)}).encode())
+            return self.send(200, json.dumps({"name": name, **lut_settings()}).encode())
         if path == "/api/resolve/add":
             # {"paths", "bin"?}: "Copy to" also puts the copies in a bin of the open Resolve project.
             from . import montage
@@ -2519,6 +2575,8 @@ class Handler(BaseHTTPRequestHandler):
             items = media.matching(LIB, PHOTOS, lambda camera, when: camera == cam and when is not None
                                    and a <= when[:10] <= b)
             return self.send(200, json.dumps({"items": items, "count": len(items)}).encode())
+        if url.path == "/api/luts":
+            return self.send(200, json.dumps(lut_settings()).encode())
         if url.path == "/api/hidden":
             # The hide rules, each with how many photos and videos it keeps out right now.
             rs = hidden.rules()

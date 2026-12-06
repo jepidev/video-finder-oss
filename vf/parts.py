@@ -126,7 +126,7 @@ def build(local: Path, folder: str) -> dict:
             clips.append({
                 "id": f"{local.stem}:{cid}", "name": file, "path": str(Path(folder) / file),
                 "log": luts.for_clip(camera, gamma) == luts.SONY, "lut": luts.for_clip(camera, gamma),
-                "frameLut": luts.for_frames(camera, gamma),
+                "frameLut": luts.for_frames(camera, gamma), "gamma": gamma,
                 # Insta360: the app plays the small dual-fisheye preview as a look-around view.
                 "preview": str(lrv) if file.lower().endswith(".insv")
                 and (lrv := insta_preview(Path(folder) / file)) else None,
@@ -143,8 +143,8 @@ def build(local: Path, folder: str) -> dict:
                 "not": user.get(file, {}).get("not", []),
                 "day": clip_day(dt),
                 "live": is_live(file, duration, stills)})
-            if clips[-1]["lut"] and clips[-1]["lut"] != luts.SONY:
-                thumb_luts[clips[-1]["id"]] = clips[-1]["lut"]
+            if tl := luts.thumb_lut(camera, gamma):
+                thumb_luts[clips[-1]["id"]] = tl
             pics.append(pv[cid][1])
             snds.append(sv[cid][1])
         face_rows, face_emb = facelib.load_folder(db, local, clips)

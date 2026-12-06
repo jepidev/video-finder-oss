@@ -243,7 +243,7 @@ def extract_clip(path: Path, out_dir: Path) -> dict:
     meta = {"id": cid, "path": str(path), **probe(path)}
     xml = sony_meta(path, meta.get("camera"))
     meta.update({k: v for k, v in xml.items() if v})
-    is_log = luts.for_clip(meta.get("camera"), meta.get("gamma")) == luts.SONY
+    is_log = luts.baked(meta.get("camera"), meta.get("gamma"))  # built-in choice only: never your rules
 
     frames_dir.mkdir(parents=True, exist_ok=True)
     # Insta360: read the small preview (both lenses side by side), wider so each lens gets 512 px.

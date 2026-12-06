@@ -74,6 +74,7 @@ struct SettingsView: View {
                     .font(.system(size: 11)).foregroundStyle(.secondary)
             }
 
+            LUTSettingsView()
             PhoneShareSection(phone: phone)
             }
             ClaudeKeyView()

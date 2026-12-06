@@ -107,8 +107,15 @@ Only set these up if they want them:
   Restart Claude Code, then try `search_footage`.
 - **iPhone app:** README, "Optional: iPhone app". They need Xcode, their own team and their own
   bundle id. A free Apple ID means reinstalling every 7 days.
-- **LUTs for Sony and DJI log footage:** `luts/README.md`. They download the maker's files.
-  Don't fetch them from unofficial sites.
+- **LUTs for log footage:** `luts/README.md`. They download Sony's or DJI's files themselves;
+  don't fetch them from unofficial sites.
+  - To set which LUT a camera gets, use **Settings → LUTs**, or with the MCP server call
+    `lut_settings` to see each camera, profile and current LUT, then `set_lut(camera, gamma,
+    file="/path/to/x.cube")`, or `lut=...`, or `built_in=True`. Confirm with them first.
+  - Without the MCP server, edit `luts/custom/luts.json` (format in `luts/README.md`) and
+    restart the app.
+  - Camera names must match what the library reports: take them from `lut_settings` or Settings,
+    don't guess.
 - **DaVinci Resolve:** Preferences → System → General → External scripting using: Local.
 
 ## Working on the code

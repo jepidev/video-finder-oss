@@ -217,7 +217,7 @@ def refresh_meta(folder: Path):
                 db.execute("UPDATE clips SET camera=?, lens=?, gamma=? WHERE id=?", (*new, cid))
                 # New indexes bake Sony's S-Log3 LUT into the thumbnails (vf/extract.py); these
                 # were stored flat, so bake it now. Other LUTs are applied when shown.
-                if luts.for_clip(new[0], new[2]) == luts.SONY != luts.for_clip(camera, gamma):
+                if luts.baked(new[0], new[2]) and not luts.baked(camera, gamma):
                     for idx, thumb in db.execute("SELECT idx, thumb FROM frames WHERE clip_id=? AND thumb IS NOT NULL",
                                                  (cid,)).fetchall():
                         db.execute("UPDATE frames SET thumb=? WHERE clip_id=? AND idx=?",

@@ -1006,6 +1006,9 @@ final class Engine: ObservableObject {
 
     private var filters: [String: CIFilter] = [:]
 
+    /// Settings → LUTs changed a choice: load LUT files again when next needed.
+    func forgetLUTs() { filters = [:] }
+
     /// The colour filter for a hit's LUT, loaded once per file.
     func filter(_ lut: String?) -> CIFilter? {
         guard let lut else { return nil }

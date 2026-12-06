@@ -5,6 +5,7 @@ recorded and get theirs when shown (thumbnails here, video in the app), so clips
 this existed look right without re-reading the footage.
 """
 import io
+import json
 from functools import lru_cache
 from pathlib import Path
 
@@ -59,11 +60,127 @@ def dji_gamma(camera: str | None, pix_fmt: str, transfer: str) -> str | None:
     return "D-Log M" if "10" in (pix_fmt or "") else "Normal"
 
 
-def for_clip(camera: str | None, gamma: str | None) -> str | None:
-    """The LUT file (relative to luts/) this clip plays through, or None (also when that file
-    isn't in luts/: the camera makers' LUTs aren't shipped, see luts/README.md)."""
+# ---- your own choices: luts/custom/luts.json (Settings → LUTs in the app, or Claude) --------------
+#
+# {"rules": [{"camera": "DJI Mini4Pro", "gamma": "D-Log M", "lut": "custom/Mini4Pro.cube"}, ...]}
+# camera: as the clip's metadata says it ("" = any camera). gamma: the log profile ("" = any; else
+# matched without case, "s-log3" matches "s-log3-cine"). lut: a .cube under luts/, or "" for none.
+# The first rule that matches wins over the built-in choice below. LUT files you add are copied
+# into luts/custom/ (ignored by git), so luts/ keeps everything the apps can load.
+CUSTOM_DIR = DIR / "custom"
+RULES_FILE = CUSTOM_DIR / "luts.json"
+_rules_cache = {"stamp": None, "rules": []}
+
+
+def rules() -> list:
+    """The saved rules (re-read when the file changes)."""
+    try:
+        st = RULES_FILE.stat()
+        stamp = (st.st_mtime_ns, st.st_size)
+    except OSError:
+        return []
+    if stamp != _rules_cache["stamp"]:
+        try:
+            data = json.loads(RULES_FILE.read_text())
+            got = data.get("rules", []) if isinstance(data, dict) else []
+        except (OSError, ValueError):
+            got = []
+        _rules_cache.update(stamp=stamp, rules=[clean_rule(r) for r in got if isinstance(r, dict)])
+    return _rules_cache["rules"]
+
+
+def clean_rule(r: dict) -> dict:
+    return {"camera": str(r.get("camera") or "").strip(), "gamma": str(r.get("gamma") or "").strip(),
+            "lut": str(r.get("lut") or "").strip()}
+
+
+def save_rules(new: list) -> list:
+    """Replace the rules. Raises ValueError for a LUT file that isn't under luts/."""
+    out = []
+    for r in map(clean_rule, new):
+        if r["lut"] and not lut_exists(r["lut"]):
+            raise ValueError(f"no LUT file luts/{r['lut']}")
+        if not r["camera"] and not r["gamma"]:
+            raise ValueError("a rule needs a camera, a log profile, or both")
+        if (r["camera"].lower(), r["gamma"].lower()) not in {(o["camera"].lower(), o["gamma"].lower()) for o in out}:
+            out.append(r)
+    CUSTOM_DIR.mkdir(parents=True, exist_ok=True)
+    tmp = RULES_FILE.with_suffix(".tmp")
+    tmp.write_text(json.dumps({"rules": out}, indent=1, ensure_ascii=False) + "\n")
+    tmp.replace(RULES_FILE)
+    return rules()
+
+
+def set_rule(camera: str, gamma: str = "", lut: str | None = "") -> list:
+    """Add or replace the rule for this camera and profile; lut=None removes it (back to built in)."""
+    key = (camera.strip().lower(), (gamma or "").strip().lower())
+    kept = [r for r in rules() if (r["camera"].lower(), r["gamma"].lower()) != key]
+    if lut is not None:
+        kept.insert(0, {"camera": camera, "gamma": gamma or "", "lut": lut})
+    return save_rules(kept)
+
+
+def lut_exists(name: str) -> bool:
+    p = (DIR / name).resolve()
+    return p.suffix.lower() == ".cube" and p.is_file() and DIR.resolve() in p.parents
+
+
+def files() -> list:
+    """Every LUT the apps can use, relative to luts/."""
+    return sorted(str(p.relative_to(DIR)) for p in DIR.rglob("*.cube"))
+
+
+def import_file(src) -> str:
+    """Copy a .cube into luts/custom/ and return its name relative to luts/. The same file again
+    gives the same name; a different file with that name gets a new one (the apps cache by name)."""
+    src = Path(src).expanduser()
+    if src.suffix.lower() != ".cube" or not src.is_file():
+        raise ValueError(f"not a .cube file: {src}")
+    data = src.read_bytes()
+    if b"LUT_3D_SIZE" not in data:
+        raise ValueError(f"{src.name} isn't a 3D LUT (no LUT_3D_SIZE)")
+    CUSTOM_DIR.mkdir(parents=True, exist_ok=True)
+    dest, n = CUSTOM_DIR / src.name, 1
+    while dest.exists() and dest.read_bytes() != data:
+        n += 1
+        dest = CUSTOM_DIR / f"{src.stem}-{n}{src.suffix}"
+    if not dest.exists():
+        dest.write_bytes(data)
+    return str(dest.relative_to(DIR))
+
+
+def _rule(camera: str | None, gamma: str | None):
+    cam, g = (camera or "").lower(), (gamma or "").lower()
+    for r in rules():
+        if (not r["camera"] or r["camera"].lower() == cam) and (not r["gamma"] or r["gamma"].lower() in g):
+            return r
+    return None
+
+
+def builtin(camera: str | None, gamma: str | None) -> str | None:
+    """The LUT this repo picks on its own (ignoring your rules), if its file is in luts/."""
     name = _for_clip(camera, gamma)
     return name if name and (DIR / name).exists() else None
+
+
+def for_clip(camera: str | None, gamma: str | None) -> str | None:
+    """The LUT file (relative to luts/) this clip plays through, or None: your rule if one
+    matches, else the built-in choice (None when that file isn't in luts/: the camera makers'
+    LUTs aren't shipped, see luts/README.md)."""
+    r = _rule(camera, gamma)
+    if r is not None:
+        return r["lut"] if r["lut"] and (DIR / r["lut"]).exists() else None
+    return builtin(camera, gamma)
+
+
+def baked(camera: str | None, gamma: str | None) -> bool:
+    """Thumbnails made with Sony's S-Log3 LUT already in them (vf/extract.py, at index time)."""
+    return builtin(camera, gamma) == SONY
+
+
+def thumb_lut(camera: str | None, gamma: str | None) -> str | None:
+    """The LUT a stored thumbnail still needs when shown: none if one was baked in when indexed."""
+    return None if baked(camera, gamma) else for_clip(camera, gamma)
 
 
 def _for_clip(camera: str | None, gamma: str | None) -> str | None:
@@ -76,7 +193,7 @@ def _for_clip(camera: str | None, gamma: str | None) -> str | None:
         return SLOG2
     if g == "apple log":
         return APPLE_LOG
-    # No gamma yet = indexed before it was read: nearly all of this library's DJI footage is D-Log M.
+    # No gamma yet = indexed before it was read: DJI cameras in this table record D-Log M.
     if camera in DJI and g in ("", "d-log m"):
         return DJI[camera]
     return None
@@ -87,7 +204,10 @@ def is_hlg(gamma: str | None) -> bool:
 
 
 def for_frames(camera: str | None, gamma: str | None) -> str | None:
-    """The LUT a frame read straight from the file needs (Claude's full-size frames)."""
+    """The LUT a frame read straight from the file needs (Claude's full-size frames): your rule,
+    else HLG's for HLG footage, else the clip's."""
+    if _rule(camera, gamma) is not None:
+        return for_clip(camera, gamma)
     return HLG if is_hlg(gamma) else for_clip(camera, gamma)
 
 

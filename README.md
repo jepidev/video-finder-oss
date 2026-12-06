@@ -32,7 +32,8 @@ except the optional Claude features, which use your own API key.
 - **Multi-camera shoots.** Clips filmed together are synced by sound, so you can see the same
   moment from every angle.
 - **Playback and export.** Log footage (Sony S-Log, DJI D-Log M, Apple Log) plays and exports
-  through a LUT. Clips can be sent into an open DaVinci Resolve project.
+  through a LUT, chosen per camera in Settings → LUTs (your own `.cube` files too). Clips can be
+  sent into an open DaVinci Resolve project.
 - **Duplicates, a "hide" rule** (for example one camera over some days), **a Bin** instead of
   deleting.
 - **Optional extras:**
@@ -164,7 +165,7 @@ Most settings are in the app (**Settings…**). Everything else is optional.
 | Claude API key | Settings → Claude | login Keychain; `ANTHROPIC_API_KEY` is the fallback. Used for **Ask Claude** (smart search from the iPhone app, with Claude Haiku; sends clip descriptions, transcripts and small thumbnail sheets) and **Summarize** on a clip's transcript |
 | iPhone / other Macs | Settings → iPhone → Share with iPhone | phone server on port 8767, pairing code; see `docs/PHONE-API.md` |
 | Another Mac's library | Settings → Library | use a Mac that holds the library through its phone server (home network or Tailscale) |
-| Log LUTs | `luts/` | Sony and DJI LUTs aren't included: see `luts/README.md` |
+| Log LUTs | Settings → LUTs | which LUT each camera / log profile gets; add your own `.cube` files (copied into `luts/custom/`, rules in `luts/custom/luts.json`). Sony and DJI LUTs aren't included: see `luts/README.md` |
 | NAS helper | `~/Library/Application Support/Video Finder/nas.json` | `{"url": "http://<nas>:8790", "mount": "/Volumes/<share>/Photos", "token": "<optional>"}`; see below |
 | iPhone backup folder | `defaults write <app id> phoneBackupRoot /Volumes/…/Photos` | where phone photos land; `VF_BACKUP_ROOT` overrides |
 
@@ -196,8 +197,9 @@ claude mcp add --scope user video-finder -- "$PWD/.venv/bin/python" -m vf.mcp_se
 
 It uses the same engine as the app (it starts it if the app is closed). Its tools include
 `search_footage`, `clip_details`, `clip_frames`, `transcript`, `transcribe`, `people`,
-`open_in_app`, `show_in_app`, `same_moment` and the `sync_*` tools. Tools that change things
-(`refine_keywords`, `sync_clips`, `sync_camera`) are meant to be used only after you approve.
+`open_in_app`, `show_in_app`, `same_moment`, `lut_settings` and the `sync_*` tools. Tools that
+change things (`refine_keywords`, `set_lut`, `sync_clips`, `sync_camera`) are meant to be used only
+after you approve.
 
 ### Optional: iPhone app
 
